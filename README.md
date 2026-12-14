@@ -1,8 +1,8 @@
 # Tempered Plugins
 
-This repository holds plugins from Tempered Works for AI coding tools. Seven plugins are for Claude Code. One plugin is for Codex.
+This repository holds plugins from Tempered Works for AI coding tools. The catalog includes eight Claude Code mods and two skill packs.
 
-A Claude Code "mod" is a plugin of function hooks. A function hook is code that Claude Code runs when an event occurs, for example when a tool call ends. The seven Claude Code plugins here are mods. They run inside Claude Code, in the terminal and in the desktop Code tab.
+A Claude Code "mod" is a plugin of function hooks. A function hook is code that Claude Code runs when an event occurs, for example when a tool call ends. The eight Claude Code plugins here are mods. They run inside Claude Code, in the terminal and in the desktop Code tab.
 
 ## What is in this repository
 
@@ -15,8 +15,9 @@ A Claude Code "mod" is a plugin of function hooks. A function hook is code that 
 | `lessons/` | Claude Code | Finds wins and pitfalls in your prompts. It then asks Claude to run your own `win-logger` and `pitfall-logger` skills. The status line shows how many entries you logged. |
 | `focus-group/` | Claude Code | Shows a side pane for a run of the `self-staffing-focus-group` skill: the agents, the gates G0 to G5, and the findings. Makes reviewer and verifier agents run in the foreground, and refuses a "verified" result while an agent still runs. |
 | `code-tracer/` | Claude Code | Shows a side pane of every code change in the session: the file and lines, the diff hunk, the agent that made it, its stated reason, the test run that covered it, and a signed ambition sum with the signals behind it. It marks files two agents changed and the lines that overlap. `/code-tracer export` writes a markdown report. |
+| `mods/worktrees/` | Claude Code | Lists local Git worktrees by repo, including conflicts, uncommitted changes and incomplete scans. |
 | `multi-harness/` | Codex | Gives Codex 6 skills to plan large work in waves and to track it to completion. |
-| `.claude-plugin/marketplace.json` | Claude Code | Lists the 6 Claude Code plugins so that Claude Code can install them from this repository. |
+| `.claude-plugin/marketplace.json` | Claude Code | Lists eight Claude Code mods and two skill packs. |
 
 ## Why these plugins exist
 
@@ -58,6 +59,7 @@ Use one of these 2 methods.
 /plugin install lessons@tempered-marketplace
 /plugin install focus-group@tempered-marketplace
 /plugin install code-tracer@tempered-marketplace
+/plugin install worktrees@tempered-marketplace
 ```
 
 Install only the plugins that you want.
@@ -240,6 +242,16 @@ focus-group reads each agent from the `Persona:`, `Role:` and `Focus:` lines of 
 
 Usage cost: focus-group makes no model calls. While an agent runs, it adds 1 line to each Agent tool result that the skill reads.
 
+## How to use worktrees
+
+Type `/worktrees` to open the read-only inventory. Select a row to see its path, branch, unresolved files and commit counts. Press `r` to filter for conflicts, unknown status and changes idle for a week in linked worktrees. Press `s` to rescan. The pane also refreshes every three minutes and after worktree events.
+
+By default the plugin checks the session folder, its repo and nested repos up to five levels deep. Configure comma-separated folders in `/config` under worktrees → Roots. Use Git 2.31 or newer and a POSIX shell. Paths containing tabs or newlines are unsupported.
+
+An unknown count (`?`) means the scan or remote comparison was unavailable. The plugin compares HEAD with locally cached remote refs without fetching. Idle time is an estimate based on branch and checkout activity and a sample of up to 200 changed files. A clean status cannot establish that a branch is redundant.
+
+The plugin stores worktree paths and first-seen times locally for change notifications. It runs no model calls or repository edits.
+
 ## How to use code-tracer
 
 code-tracer needs no action. The pane opens on the first code change the main loop makes. Type `/code-tracer` to open or close it.
@@ -325,6 +337,8 @@ To run the behavior test of lessons, run `claude plugin test lessons`. It runs 9
 To run the behavior test of code-tracer, run `claude plugin test code-tracer`. It runs 3 cases on the terminal and desktop surfaces.
 
 To run the behavior test of focus-group, run `claude plugin test focus-group`. It runs 3 cases. The pane cases run on the terminal, desktop and mobile surfaces.
+
+Run `node mods/worktrees/check.ts` with Node 23.6+ for the temporary Git fixture and `claude plugin test mods/worktrees` for the terminal and desktop pane tests.
 
 To type-check timeline, do these 2 steps:
 

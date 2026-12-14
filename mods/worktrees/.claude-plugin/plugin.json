@@ -1,0 +1,23 @@
+{
+  "name": "worktrees",
+  "version": "0.1.0",
+  "description": "Read-only Git worktree inventory grouped by repository. Highlights unresolved conflicts, unavailable scans, idle changes and commits absent from cached remote refs.",
+  "author": {
+    "name": "Tempered Works"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "roots": {
+      "type": "string",
+      "title": "Roots",
+      "description": "Comma-separated folders to scan for git repos (5 levels deep, ~ allowed). Empty: the session's folder and its repo.",
+      "default": ""
+    },
+    "staleDays": {
+      "type": "number",
+      "title": "Stale after (days)",
+      "description": "Show the idle label after this many days of estimated inactivity.",
+      "default": 14
+    }
+  }
+}
