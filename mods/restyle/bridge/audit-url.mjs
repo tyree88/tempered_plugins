@@ -7,6 +7,7 @@
 //
 // Prints one JSON line for each step: `progress`, then `board` (the cards without their images) or `error`.
 import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -329,7 +330,8 @@ export async function auditUrl(urls, opts = {}) {
           }
           const sign = signOf(f.rule)
           const card = {
-            id: `c${cards.size + 1}`, rule: f.rule, name: sign.name, tier: sign.craft ? 'craft' : 'generic', page: here, widths: [width],
+            // An older board may still be open. Never reuse its card IDs for a new audit.
+            id: randomUUID(), rule: f.rule, name: sign.name, tier: sign.craft ? 'craft' : 'generic', page: here, widths: [width],
             detail: f.detail, fix: sign.fix, changed: [], pick: f.pick,
           }
           cards.set(key, card)

@@ -2,11 +2,12 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { auditUrl, findChrome, writeBoard } from './audit-url.mjs'
 
 const bridgePath = fileURLToPath(new URL('bridge.mjs', import.meta.url))
 const pickerPath = fileURLToPath(new URL('picker.js', import.meta.url))
@@ -256,6 +257,38 @@ test('before an audit there is no board: the data and a verdict give 404', async
   assert.equal((await call('GET', t('/board.json'))).status, 404)
   assert.equal((await call('POST', t('/verdict'), JSON.stringify({ id: 'c1', verdict: 'accept' }))).status, 404)
   await noLine()
+})
+
+test('a verdict from the previous audit cannot change the replacement board', async (ctx) => {
+  const chrome = findChrome()
+  if (!chrome) return ctx.skip('no Chrome or Chromium found')
+  let target = 'first'
+  const site = createServer((_, res) => {
+    res.setHeader('content-type', 'text/html')
+    res.end(`<!doctype html><button id="${target}" style="width:100px;height:30px">Save</button>`)
+  })
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+  ctx.after(() => site.close())
+  const url = `http://127.0.0.1:${site.address().port}/`
+  const audit = async () => {
+    writeBoard(boardFile, await auditUrl([url], { chrome, widths: [390], settleMs: 100 }))
+    return JSON.parse((await call('GET', t('/board.json'))).body).cards[0]
+  }
+  const previous = await audit()
+  target = 'second'
+  const current = await audit()
+  assert.equal(previous.pick.selector, '#first')
+  assert.equal(current.pick.selector, '#second')
+
+  const post = (body) => call('POST', t('/verdict'), JSON.stringify(body))
+  const stale = await post({ id: previous.id, verdict: 'dismiss', reason: 'First button only' })
+  assert.equal(stale.status, 404)
+  assert.equal(JSON.parse(readFileSync(boardFile, 'utf8')).cards[0].verdict, undefined)
+  await noLine()
+
+  assert.equal((await post({ id: current.id, verdict: 'accept' })).status, 204)
+  assert.equal((await bridge.next()).id, current.id)
+  assert.equal(JSON.parse(readFileSync(boardFile, 'utf8')).cards[0].verdict.verdict, 'accept')
 })
 
 test('a verdict is cleaned, checked against the board file, saved in it, and printed as one line', async () => {

@@ -158,7 +158,9 @@ test('headless Chrome: two pages at two widths, real before and after crops, a d
 
     const IMAGE = /^data:image\/webp;base64,[A-Za-z0-9+/=]{200,}$/
     const card = (rule, selector) => board.cards.find((c) => c.rule === rule && c.pick.selector === selector)
-    assert.deepEqual(board.cards.map((c) => c.id), board.cards.map((_, i) => `c${i + 1}`))
+    const ids = board.cards.map((c) => c.id)
+    assert.equal(new Set(ids).size, ids.length)
+    assert.ok(ids.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 64), 'card IDs fit the pane protocol')
 
     // The same finding at both widths is one card.
     const small = card('small-target', '#small')
