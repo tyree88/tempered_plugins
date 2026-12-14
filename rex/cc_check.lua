@@ -48,6 +48,18 @@ assert(rows[1].title == "blocked  api · claude-code" and rows[1].detail == "10m
 assert(rows[2].title == "owner  app · ship" and rows[2].detail == "1d")
 assert(rows[3].title == "pr  app #12 · Ship it" and rows[3].subtitle == "ready")
 
+-- Closing app#12 must clear its task even while agents#12 remains open.
+local agents_task = { repo = "agents", task = "deploy", status = "blocked",
+  next = "Owner merges PR 12.", at = "2026-11-26T09:00:00Z" }
+local agents_pr = { number = 12, title = "Deploy", url = "https://example.test/agents/pull/12",
+  updatedAt = "2026-11-26T08:00:00Z", repository = { name = "Agents" } }
+local paired = { tasks[1], agents_task }
+rows = cc.needs_rows({}, paired, { prs[1], agents_pr }, "Sam", now)
+assert(#rows == 4 and rows[1].thread == agents_task and rows[2].thread == tasks[1])
+rows = cc.needs_rows({}, paired, { agents_pr }, "Sam", now)
+assert(#rows == 2 and rows[1].thread == agents_task and rows[2].url == agents_pr.url,
+  "an open PR in another repository kept the closed task")
+
 -- GitHub unreadable: the task that names a closed PR stays, because nothing can be cleared.
 rows = cc.needs_rows({}, tasks, nil, "Sam", now)
 assert(#rows == 2 and rows[1].thread.task == "gone" and rows[2].thread.task == "ship")

@@ -40,7 +40,6 @@ end
 
 -- True when the step names pull requests ("#12" or "PR 12") and none of them is still open.
 -- `open` is nil when GitHub could not be read; then nothing is cleared.
--- ponytail: PR numbers match across all repos, key by repo if stale rows survive.
 function M.cleared(step, open)
   if not open then return false end
   local named = false
@@ -78,13 +77,16 @@ function M.needs_rows(status, tasks, prs, me, now)
   end
   append_newest_first(rows, group)
 
-  local open
-  if prs then
-    open = {}
-    for _, p in ipairs(prs) do open[tostring(p.number)] = true end
+  -- Timeline logs use the repository folder name, without the GitHub owner.
+  local by_repo = {}
+  for _, p in ipairs(prs or {}) do
+    local repo = p.repository.name:lower()
+    by_repo[repo] = by_repo[repo] or {}
+    by_repo[repo][tostring(p.number)] = true
   end
   group = {}
   for _, e in ipairs(tasks) do
+    local open = prs and (by_repo[e.repo:lower()] or {})
     local t = M.epoch(e.at) or 0
     if now - t <= 3 * DAY and (e.status == "blocked" or M.owner_facing(e.next, me))
       and not M.cleared(e.next, open) then
