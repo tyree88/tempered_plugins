@@ -1,8 +1,8 @@
 # Tempered Plugins
 
-This repository holds plugins from Tempered Works for AI coding tools. Seven plugins are for Claude Code. One plugin is for Codex.
+This repository holds plugins from Tempered Works for AI coding tools. The catalog includes eight Claude Code mods and two skill packs.
 
-A Claude Code "mod" is a plugin of function hooks. A function hook is code that Claude Code runs when an event occurs, for example when a tool call ends. The seven Claude Code plugins here are mods. They run inside Claude Code, in the terminal and in the desktop Code tab.
+A Claude Code "mod" is a plugin of function hooks. A function hook is code that Claude Code runs when an event occurs, for example when a tool call ends. The eight Claude Code plugins here are mods. They run inside Claude Code, in the terminal and in the desktop Code tab.
 
 ## What is in this repository
 
@@ -14,9 +14,10 @@ A Claude Code "mod" is a plugin of function hooks. A function hook is code that 
 | `followups/` | Claude Code | Shows 4 options for your next prompt above the prompt box after each answer. You press 1 to 4 to put one in the box. |
 | `lessons/` | Claude Code | Finds wins and pitfalls in your prompts. It then asks Claude to run your own `win-logger` and `pitfall-logger` skills. The status line shows how many entries you logged. |
 | `focus-group/` | Claude Code | Shows a side pane for a run of the `self-staffing-focus-group` skill: the agents, the gates G0 to G5, and the findings. Makes reviewer and verifier agents run in the foreground, and refuses a "verified" result while an agent still runs. |
-| `worktrees/` | Claude Code | Shows a side pane with every git worktree in your folders, grouped by repo. Marks in red the worktrees with uncommitted work that nobody touched for 7 days, and saves that work with one key. Shows which worktrees are safe to remove. |
+| `code-tracer/` | Claude Code | Shows a side pane of every code change in the session: the file and lines, the diff hunk, the agent that made it, its stated reason, the test run that covered it, and a signed ambition sum with the signals behind it. It marks files two agents changed and the lines that overlap. `/code-tracer export` writes a markdown report. |
+| `mods/worktrees/` | Claude Code | Lists local Git worktrees by repo, including conflicts, uncommitted changes and incomplete scans. |
 | `multi-harness/` | Codex | Gives Codex 6 skills to plan large work in waves and to track it to completion. |
-| `.claude-plugin/marketplace.json` | Claude Code | Lists the 7 Claude Code plugins so that Claude Code can install them from this repository. |
+| `.claude-plugin/marketplace.json` | Claude Code | Lists eight Claude Code mods and two skill packs. |
 
 ## Why these plugins exist
 
@@ -32,13 +33,13 @@ A Claude Code "mod" is a plugin of function hooks. A function hook is code that 
 
 **focus-group.** The `self-staffing-focus-group` skill sends work to reviewer and verifier subagents. These subagents run in the background by default. In tests, the skill sometimes gave its answer before a verifier returned, and the verifier then found a blocker. focus-group stops this. It runs reviewers and verifiers in the foreground, so the skill waits for them. Its `record` tool refuses a G4 or G5 pass while an agent still runs. The side pane shows what the run waits for, so you know when to trust the result.
 
-**worktrees.** Agents and sessions create git worktrees, and few of them get removed. After some weeks, one repo can have 60 worktrees. Some hold uncommitted work that you forgot. If you or an agent removes such a worktree, the work is lost. worktrees finds these worktrees and marks them in red. One key saves the work as a local WIP commit, so that a removal cannot lose it. The pane also shows which worktrees are safe to remove. The rescue never pushes and never removes anything.
+**code-tracer.** In a session with several subagents, code changes land from many places at once. The transcript shows tool calls, not code. To learn what an agent changed and why, you scroll or you ask Claude. code-tracer shows each change tied to its code: the file and lines, the diff, the agent, and the reason the agent gave in the sentence before the edit. It also marks when two agents change one file and when their lines overlap, and it shows what each running agent does now. Each change carries a signed ambition sum: a new capability, a test or caller touched, a passing test run and reach into files that import the changed one add points; repeated edits of the same lines and reverted edits take them away. The sum is never shown without its signals, and the header shows evidence counts, not a grade. code-tracer makes no model calls.
 
 **multi-harness.** Large product work needs a plan, branch and pull request gates, tracker updates, QA evidence, and a safe closeout. multi-harness gives Codex a repeatable method for these steps. The method is the same for every product.
 
 ## Requirements
 
-- Claude Code with support for function-hook plugins. We tested the plugins on Claude Code 2.1.288 on macOS, and focus-group and worktrees on Claude Code 2.1.295. All Claude Code plugins pass `claude plugin validate`.
+- Claude Code with support for function-hook plugins. We tested the plugins on Claude Code 2.1.288 on macOS, and focus-group on Claude Code 2.1.295. All Claude Code plugins pass `claude plugin validate`.
 - `git` 2.31 or newer.
 - The GitHub CLI `gh`, signed in. ship-state and timeline use it for pull request, CI and deploy data. Without `gh`, they show only local git data.
 - Production deploy data comes from GitHub deployment records. Vercel and most hosting services create these records.
@@ -51,13 +52,14 @@ Use one of these 2 methods.
 
 ```
 /plugin marketplace add tyree88/tempered_plugins
-/plugin install ship-state@tempered-plugins
-/plugin install timeline@tempered-plugins
-/plugin install limit-resume@tempered-plugins
-/plugin install followups@tempered-plugins
-/plugin install lessons@tempered-plugins
-/plugin install focus-group@tempered-plugins
-/plugin install worktrees@tempered-plugins
+/plugin install ship-state@tempered-marketplace
+/plugin install timeline@tempered-marketplace
+/plugin install limit-resume@tempered-marketplace
+/plugin install followups@tempered-marketplace
+/plugin install lessons@tempered-marketplace
+/plugin install focus-group@tempered-marketplace
+/plugin install code-tracer@tempered-marketplace
+/plugin install worktrees@tempered-marketplace
 ```
 
 Install only the plugins that you want.
@@ -143,9 +145,10 @@ timeline reads 4 sources:
 
 How timeline works:
 
-- The plugin adds a tool, `mcp__timeline__log`. It also adds an instruction of about 100 tokens that tells Claude when to log. Claude logs once for each change of direction, and once at the start, each step, the end, or a block of each task.
+- The plugin adds a tool, `mcp__timeline__log`. It also adds an instruction of about 200 tokens that tells Claude when to log. Claude logs once for each change of direction, and once at the start, each step, the end, or a block of each task.
 - Each subagent gets a shorter instruction to log its own progress.
 - The instruction tells Claude to write each `title`, `how` and `next` in Simplified Technical English: one short sentence, active voice, no filler.
+- When you must do the next step, Claude adds `ask` to the entry: `merge`, `decide`, `review`, `run` or `account`. The pane does not show it. It is for tools that read the log and rank what waits for you.
 - The log tool needs no permission prompt.
 - timeline stores the history per repo in `~/.claude/timelines/<repo>-<hash>/`. Each session writes only its own files. Worktrees of a repo share one timeline.
 - If 2 sessions work in the same repo, each pane shows the entries of the other session within 10 seconds.
@@ -241,50 +244,40 @@ Usage cost: focus-group makes no model calls. While an agent runs, it adds 1 lin
 
 ## How to use worktrees
 
-1. Set the folders to scan. Type `/config`, find `worktrees`, and set `Roots` to a comma-separated list, for example `~/code, ~/work`. worktrees finds git repos up to 5 levels below each folder. If `Roots` is empty, worktrees scans the session folder and its repo.
-2. Look at the side pane. The first line shows the totals, for example `194 worktrees · 36 at risk · 48 holding work · 90 safe to remove`.
-3. Read the rows. Each repo is a group. At-risk rows are first.
+Type `/worktrees` to open the read-only inventory. Select a row to see its path, branch, unresolved files and commit counts. Press `r` to filter for conflicts, unknown status and changes idle for a week in linked worktrees. Press `s` to rescan. The pane also refreshes every three minutes and after worktree events.
 
-| Mark | Status | Meaning |
-|---|---|---|
-| `!` in red | at risk | The worktree has uncommitted files, and nobody touched it for 7 days or more. If it is removed, the files are lost. |
-| `●` in yellow | holding work | The worktree has uncommitted files that somebody touched in the last 7 days, or commits that are on no remote (`local only`). A removal does not lose commits. |
-| `·` | live | In use, nothing to do. |
-| `✓` dim | safe to remove | Clean, and all commits are on a remote: merged into the default branch, the remote branch is gone, or no activity for 14 days. |
-| `✕` dim | folder missing | The folder is gone. Only a git record is left. |
-| `new` | | The worktree appeared in the last 24 hours. |
+By default the plugin checks the session folder, its repo and nested repos up to five levels deep. Configure comma-separated folders in `/config` under worktrees → Roots. Use Git 2.31 or newer and a POSIX shell. Paths containing tabs or newlines are unsupported.
 
-4. Press a row to open it. The row shows the path, the branch, the facts, the recommended next step, and one button:
+An unknown count (`?`) means the scan or remote comparison was unavailable. The plugin compares HEAD with locally cached remote refs without fetching. Idle time is an estimate based on branch and checkout activity and a sample of up to 200 changed files. A clean status cannot establish that a branch is redundant.
 
-| Status | Button | What it does |
-|---|---|---|
-| at risk | `Rescue: commit as WIP` | Saves the work as a local commit `wip: <summary>` on the branch of the worktree. |
-| holding work, local only | `Ask Claude to push` | Puts a request to push the branch in the prompt box. You edit it or press Enter. |
-| safe to remove | `Ask Claude to remove` | Puts a request in the prompt box: `git worktree remove` without `--force`, then `git branch -d`. You edit it or press Enter. |
-| folder missing | `Prune record` | Runs `git worktree prune` in the repo. This removes only the git record of the missing folder. |
+The plugin stores worktree paths and first-seen times locally for change notifications. It runs no model calls or repository edits.
 
-5. To rescue all at-risk worktrees of a repo, press `Rescue N` next to the repo name. The rescue runs in the background, one worktree at a time. The pane shows the progress, for example `Rescuing app 7/20 · old-onboarding`. At the end, a toast shows the result, for example `Rescued 18 of 20 in app; 2 need you.` Press a row to see why it needs you.
-6. Press `Show at-risk only` (key `r`) to hide the other rows. Press `Rescan now` (key `s`) to scan again. Type `/worktrees` to open the pane again.
+## How to use code-tracer
 
-### What a rescue does
+code-tracer needs no action. The pane opens on the first code change the main loop makes. Type `/code-tracer` to open or close it.
 
-worktrees runs each git step itself. The model writes only the commit subject: it gets the staged diff and has no tools.
+The pane is a list of cards, newest first, 20 per page. Each card is one change, framed in the colour of the agent that made it.
 
-1. It lists the changed files with `git status`.
-2. It does not commit these files: names that look like secrets (`.env` and `.env.*` but not `.env.example`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `credentials.json`, `service-account*.json`, `.npmrc`, `.netrc`, any name with `secret`), and files larger than 5 MB.
-3. It stops, and changes nothing, if a file of step 2 is already staged, if more than 200 files changed, or if the worktree has a detached HEAD.
-4. It stages the other files, checks that no file of step 2 is staged, and commits with the subject `wip: <summary>`. The commit body lists the files that it did not commit.
+| Zone | Meaning |
+|---|---|
+| Header | `3 changes · 2 files · 3 agents (1 running)`, then repo and branch. |
+| Conflict line | `⚠ 1 shared file · 1 overlap`, only when two agents changed one file. |
+| Legend | One button per agent in its colour: `■ main 4`, `■ test-engineer 2`, `■ code-reviewer ▶` (the count of its changes, or `▶` while it runs). Press one to see only that agent's cards; press again or `clear` to see all. `main` is the plain text colour; subagents take theme colours in spawn order. A second agent of the same type gets `#2`. |
+| Card head | Time, `■ tag`, `path:lines` (one span per hunk), and a `this file` button that keeps only that file's cards. Below: `+added −removed`, the run outcome (`✓ tested vitest`, `✗ tested vitest`, `? tested vitest`, `✓ checked tsc`), `new`, `reverted`, `edited by you`. |
+| Code (left) | Every hunk with its `@@` header, wrapped, added lines green and removed lines red. Eight lines show; `more (+N)` shows the rest, `less` folds them. At or above 70 columns inside the frame the code takes the left 55% and the explanation the right; below that they stack. |
+| Why (right) | The first sentence the agent wrote in the message that holds the edit. When that message stored no text, the label reads `Task`: for a subagent, the description it was spawned with; for the main loop, the first sentence of your latest prompt. Else `—`. |
+| How it works (right) | Read from the hunk and the repo, no model: `New file with 12 lines.`, `Adds parse, format.`, `Changes the signature of sign.`, `Edits lines 41-58 (+9 −3).`, `Changes only whitespace or comments.`, `4 files import it: a.ts, b.ts, c.ts +1.` or `No file imports it.` |
+| Next steps (right) | The open follow-ups the evidence leaves, most urgent first, as commands: `Fix the failing vitest run.`, `Check the changes of test-engineer#2 in this file. Lines 41 overlap.`, `Update the callers: a.ts, b.ts.`, `Run parse.test.ts. It is changed but not run.`, `Run the tests that cover token.ts.`, `You edited this file after the agent. Review the result.`, `No reason is recorded. Ask main.`; or `The tests pass. No step is necessary.` All derived text follows Simplified Technical English: one instruction per sentence, active voice, present tense. |
 
-A rescue never pushes, never amends, never resets and never removes a worktree. To undo a rescue, run `git reset HEAD~1` in the worktree.
+The ambition sum stays in the export, not in the pane: `**Ambition +5:** +2 adds export createToken · +2 ✓ tested vitest · +1 behaviour · imported by 4`. Points: a top-level function, class, route or tool the change adds (+2); a test (+2), caller (+2) or config file (+1) that names this file and that the same agent also changed in this session; a passing test run after the change (+2) or a passing check (+1); imported by 3 or more files (+2); a behaviour change, not whitespace (+1); a captured why (+1). Penalties: `churn ×N` (−1 each) and `reverted` (−2).
 
-### Alerts
+Test runs are read from Bash commands: `vitest`, `jest`, `pytest`, `cargo test`, `go test`, `pnpm test`, `claude plugin test` and the like, also behind `npx`, `pnpm`, `yarn`, `python -m` or `uv run`. The result is read from the command's error state when nothing but `&&` follows the runner, else from the summary line in its output; without one the token reads `? tested`. A run covers the code files the same agent changed since its last passing run of that kind; main's runs also cover the changes of subagents that have returned.
 
-- The status line shows `worktrees: N at risk` while at-risk worktrees exist.
-- A toast shows when a worktree becomes at risk, and when a worktree is created.
+`/code-tracer export` writes `~/.claude/code-tracer/<repo>/<session>.md`: one section per agent, one block per change with its why, its ambition line and its diff. Use it as the start of a pull request description.
 
-worktrees scans every 3 minutes. It also scans when Claude Code creates or removes a worktree, and after a Bash command that runs `git worktree add`, `remove`, `move` or `prune`. A scan of 194 worktrees takes approximately 20 seconds.
+The design, its revisions and the decisions behind them are in `mods/code-tracer/docs/design.md`.
 
-Usage cost: a scan makes no model calls. A rescue makes one small Haiku call for each worktree that it commits.
+code-tracer stores the session's changes and agents in `~/.claude/code-tracer/<repo>/<session>.jsonl` and reads them back when the session resumes; `/clear` starts a new part file so earlier rows survive. It runs one `git grep` per changed file to find importers. It makes no model calls.
 
 ## How to use limit-resume
 
@@ -329,8 +322,8 @@ node limit-resume/check.ts
 node ship-state/check.ts
 node followups/checks/ask.check.ts
 node lessons/checks/detect.check.ts
+node code-tracer/check.ts
 bash timeline/checks/run.sh
-node mods/worktrees/check.ts
 ```
 
 To run the behavior test of ship-state, run `claude plugin test ship-state`. It runs 16 cases on the terminal and desktop surfaces.
@@ -341,9 +334,11 @@ To run the behavior test of followups, run `claude plugin test followups`. It ru
 
 To run the behavior test of lessons, run `claude plugin test lessons`. It runs 9 cases.
 
+To run the behavior test of code-tracer, run `claude plugin test code-tracer`. It runs 3 cases on the terminal and desktop surfaces.
+
 To run the behavior test of focus-group, run `claude plugin test focus-group`. It runs 3 cases. The pane cases run on the terminal, desktop and mobile surfaces.
 
-To run the behavior test of worktrees, run `claude plugin test mods/worktrees`. It runs 3 cases on the terminal and desktop surfaces: the status marks and the creation toast; a rescue that commits the code file but not `.env` and never pushes; and a removal that is a prompt, not an action.
+Run `node mods/worktrees/check.ts` with Node 23.6+ for the temporary Git fixture and `claude plugin test mods/worktrees` for the terminal and desktop pane tests.
 
 To type-check timeline, do these 2 steps:
 

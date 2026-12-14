@@ -1,7 +1,7 @@
 {
   "name": "worktrees",
   "version": "0.1.0",
-  "description": "Side pane of every git worktree, grouped by repo: uncommitted work idle 7+ days in red with a one-key local WIP rescue (never pushes, skips secrets), safe-to-remove worktrees dimmed, toasts when a worktree is created or turns at risk.",
+  "description": "Read-only Git worktree inventory grouped by repository. Highlights unresolved conflicts, unavailable scans, idle changes and commits absent from cached remote refs.",
   "author": {
     "name": "Tempered Works"
   },
@@ -16,7 +16,7 @@
     "staleDays": {
       "type": "number",
       "title": "Stale after (days)",
-      "description": "A worktree with no commit or checkout for this many days is marked stale.",
+      "description": "Show the idle label after this many days of estimated inactivity.",
       "default": 14
     }
   }

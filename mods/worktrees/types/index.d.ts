@@ -1,4 +1,4 @@
-export type Status = 'risk' | 'work' | 'live' | 'safe' | 'gone'
+export type Status = 'risk' | 'work' | 'live' | 'idle' | 'unknown' | 'conflict'
 
 export type Worktree = {
   path: string
@@ -10,22 +10,14 @@ export type Worktree = {
   status: Status
   reason: string
   idleDays: number
-  dirty: number
-  localOnly: number
+  dirty: number | null
+  unresolved: number | null
+  localOnly: number | null
 }
 
 export type Repo = { path: string; name: string; worktrees: Worktree[] }
 
 export type Snapshot = { now: number; repos: Repo[]; error: string }
-
-export type Rescue = {
-  repo: string
-  total: number
-  done: number
-  current: string
-  isRunning: boolean
-  results: Record<string, string>
-}
 
 declare module 'claude-code' {
   interface PluginState {
@@ -34,7 +26,6 @@ declare module 'claude-code' {
       isRiskOnly: boolean
       isScanning: boolean
       selected: string | null
-      rescue: Rescue | null
     }
   }
 }

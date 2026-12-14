@@ -1,17 +1,9 @@
-// Self-check for the pure logic. Run: node check.ts  (Node 23+ strips types)
+// Classifier checks and local Git fixture. Run node check.ts with Node 23.6+.
 import assert from 'node:assert/strict'
-import {
-  classify,
-  cleanSummary,
-  commitBody,
-  isSecretLike,
-  isWorktreeCommand,
-  parseStatusZ,
-  planRescue,
-  remember,
-  removePrompt,
-  splitRoots,
-} from './hooks/lib.ts'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { SCAN, classify, isWorktreeCommand, remember, splitRoots } from './hooks/lib.ts'
 
 const DAY = 86_400
 const now = 1_800_000_000
@@ -28,7 +20,7 @@ const wt = (path: string, branch: string, ...extra: string[]) => [
 // One repo with a remote, one worktree per row of the status ladder.
 const scan = lines(
   ['N', String(now)],
-  ['R', '/w/app', 'main', 'origin'],
+  ['R', '/w/app'],
   ...wt('/w/app', 'main'),
   ...wt('/w/app/.wt/risky', 'risky'),
   ...wt('/w/app/.wt/busy', 'busy'),
@@ -37,27 +29,29 @@ const scan = lines(
   ...wt('/w/app/.wt/gone', 'gone'),
   ...wt('/w/app/.wt/old', 'old'),
   ...wt('/w/app/.wt/fresh', 'fresh'),
+  ...wt('/w/app/.wt/missing', 'missing'),
+  ...wt('/w/app/.wt/unresolved', 'feature'),
   ...wt('/w/app/.wt/lost', 'lost', 'prunable gitdir file points to non-existent location'),
-  ['B', 'main', ago(40), '[gone]'],
-  ['B', 'risky', ago(41), ''],
-  ['B', 'busy', ago(30), ''],
-  ['B', 'local', ago(60), '[ahead 2]'],
-  ['B', 'done', ago(5), ''],
-  ['B', 'gone', ago(1), '[gone]'],
-  ['B', 'old', ago(20), ''],
-  ['B', 'fresh', ago(30), ''],
-  ['B', 'lost', ago(0), ''],
-  ['M', 'main'], ['M', 'fresh'], ['M', 'done'],
+  ['B', 'main', ago(40)],
+  ['B', 'risky', ago(41)],
+  ['B', 'busy', ago(30)],
+  ['B', 'local', ago(60)],
+  ['B', 'done', ago(5)],
+  ['B', 'gone', ago(1)],
+  ['B', 'old', ago(20)],
+  ['B', 'fresh', ago(30)],
+  ['B', 'lost', ago(0)],
   ['A', '/w/app/.wt/fresh', String(now - 60)],
-  ['S', '/w/app', '3', ago(50), '0'],
-  ['S', '/w/app/.wt/risky', '4', ago(41), '0'],
-  ['S', '/w/app/.wt/busy', '2', ago(1), '0'],
-  ['S', '/w/app/.wt/local', '0', '0', '2'],
-  ['S', '/w/app/.wt/done', '0', '0', '0'],
-  ['S', '/w/app/.wt/gone', '0', '0', '0'],
-  ['S', '/w/app/.wt/old', '0', '0', '0'],
-  ['S', '/w/app/.wt/fresh', '0', '0', '0'],
-  ['R', '/w/empty', '', ''],
+  ['S', '/w/app', '3', ago(50), '0', '0'],
+  ['S', '/w/app/.wt/risky', '4', ago(41), '0', '0'],
+  ['S', '/w/app/.wt/busy', '2', ago(1), '0', '0'],
+  ['S', '/w/app/.wt/local', '0', '0', '2', '0'],
+  ['S', '/w/app/.wt/done', '0', '0', '0', '0'],
+  ['S', '/w/app/.wt/gone', '0', '0', '0', '0'],
+  ['S', '/w/app/.wt/old', '0', '0', '0', '0'],
+  ['S', '/w/app/.wt/fresh', '0', '0', '0', '0'],
+  ['S', '/w/app/.wt/unresolved', '2', ago(30), '0', '1'],
+  ['R', '/w/empty'],
 )
 
 const { repos } = classify(scan, { '/w/app/.wt/fresh': now - 60 }, 14)
@@ -65,28 +59,23 @@ const byName = Object.fromEntries(repos[0]!.worktrees.map(one => [one.name, one]
 const verdict = (name: string) => `${byName[name]!.status} ${byName[name]!.reason}`
 
 assert.equal(repos.length, 1, 'a repo with no worktrees is dropped')
-assert.equal(verdict('risky'), 'risk 4 uncommitted · 41d idle')
-assert.equal(verdict('busy'), 'work 2 uncommitted', 'dirty but touched yesterday is not at risk')
-assert.equal(verdict('app'), 'work 3 uncommitted', 'the main checkout is never at risk: it cannot be removed')
-assert.equal(verdict('local'), 'work 2 local only', 'committed work survives removal, so it is not red')
-assert.equal(verdict('done'), 'safe in main')
-assert.equal(verdict('gone'), 'safe upstream gone')
-assert.equal(verdict('old'), 'safe idle 20d')
-assert.equal(verdict('fresh'), 'live today', 'a branch at main tip touched a minute ago is not "in main"')
+assert.equal(verdict('risky'), 'risk 4 uncommitted · ~41d idle')
+assert.equal(verdict('busy'), 'work 2 uncommitted')
+assert.equal(verdict('app'), 'work 3 uncommitted')
+assert.equal(verdict('local'), 'work 2 outside remote refs')
+assert.equal(verdict('done'), 'live ~5d')
+assert.equal(verdict('gone'), 'live ~1d')
+assert.equal(verdict('old'), 'idle idle ~20d')
+assert.equal(verdict('fresh'), 'live today')
 assert.equal(byName.fresh!.isNew, true)
-assert.equal(verdict('lost'), 'gone folder missing')
-assert.deepEqual(
-  repos[0]!.worktrees.map(one => one.name),
-  ['risky', 'fresh', 'local', 'app', 'busy', 'old', 'done', 'gone', 'lost'],
-  'risk, then new, then work, live, safe, gone; longest idle first within each',
-)
-
-// No remote: nothing is "local only".
-const noRemote = lines(['N', String(now)], ['R', '/w/solo', 'main', ''], ...wt('/w/solo', 'main'), ['S', '/w/solo', '0', '0', '0'])
-assert.equal(classify(noRemote, {}, 14).repos[0]!.worktrees[0]!.status, 'live')
+assert.equal(verdict('lost'), 'unknown unavailable record')
+assert.equal(verdict('missing'), 'unknown not scanned')
+assert.equal(byName.missing!.dirty, null)
+assert.equal(verdict('unresolved'), 'conflict 1 unresolved')
+assert.equal(repos[0]!.worktrees[0]!.name, 'unresolved')
 
 // Duplicate folder names get their parent folder.
-const dupes = lines(['N', String(now)], ['R', '/w/a', 'main', 'origin'], ...wt('/w/a', 'main'), ...wt('/w/x/a', 'b'))
+const dupes = lines(['N', String(now)], ['R', '/w/a'], ...wt('/w/a', 'main'), ...wt('/w/x/a', 'b'))
 assert.deepEqual(classify(dupes, {}, 14).repos[0]!.worktrees.map(one => one.name).sort(), ['w/a', 'x/a'])
 
 // Seed scan stamps nothing as new; a later scan stamps only unknown paths.
@@ -101,44 +90,59 @@ assert.equal(isWorktreeCommand('cd app && git -C . worktree remove ../x'), true)
 assert.equal(isWorktreeCommand('git worktree list'), false)
 assert.equal(isWorktreeCommand('echo worktree add; git status'), false)
 
-// ---- Rescue ----
-
-const status = [' M src/app.ts', '?? notes/my file.md', 'R  new.ts', 'old.ts', ' D gone.ts', 'A  .env', ''].join('\0')
-assert.deepEqual(parseStatusZ(status), [
-  { path: 'src/app.ts', isStaged: false, isDeleted: false },
-  { path: 'notes/my file.md', isStaged: false, isDeleted: false },
-  { path: 'new.ts', isStaged: true, isDeleted: false },
-  { path: 'gone.ts', isStaged: false, isDeleted: true },
-  { path: '.env', isStaged: true, isDeleted: false },
-])
-
-for (const path of ['.env', 'app/.env.local', 'certs/server.pem', 'k.key', 'id_rsa', 'id_ed25519.pub', 'credentials.json', 'service-account-prod.json', '.npmrc', 'my-secret.txt', 'x.p12']) {
-  assert.equal(isSecretLike(path), true, `${path} is secret-like`)
+// A disposable, single-checkout repo. Do not inherit a caller's Git paths or hooks.
+const root = mkdtempSync(join(import.meta.dirname, 'fixture with spaces-'))
+const env = {
+  PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_OPTIONAL_LOCKS: '0',
 }
-for (const path of ['.env.example', '.env.sample', 'src/env.ts', 'keyboard.ts', 'README.md', 'monkey.json']) {
-  assert.equal(isSecretLike(path), false, `${path} is not secret-like`)
+const git = (args: string[], input = '') =>
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', env, input }).trim()
+const readInventory = () => {
+  const output = execFileSync('sh', ['-c', SCAN, 'sh', root], { cwd: root, encoding: 'utf8', env })
+  const result = classify(output, {}, 14)
+  assert.equal(result.repos.length, 1)
+  return result.repos[0]!.worktrees[0]!
 }
 
-const big = 6 * 1024 * 1024
-const change = (path: string, extra: Partial<{ isStaged: boolean; isDeleted: boolean }> = {}) => ({ path, isStaged: false, isDeleted: false, ...extra })
-assert.deepEqual(planRescue([change('a.ts'), change('.env'), change('video.mp4'), change('old.bin', { isDeleted: true })], { 'video.mp4': big, 'old.bin': big }), {
-  kind: 'commit',
-  include: ['a.ts', 'old.bin'],
-  skipped: [{ path: '.env', why: 'secret-like' }, { path: 'video.mp4', why: 'over 5 MB' }],
-})
-assert.equal(planRescue([change('.env', { isStaged: true }), change('a.ts')], {}).kind, 'needs-you', 'a staged secret stops the run')
-assert.equal(planRescue([change('.env')], {}).kind, 'needs-you', 'nothing left to include')
-assert.equal(planRescue(Array.from({ length: 201 }, (_, i) => change(`f${i}`)), {}).kind, 'needs-you', 'over 200 paths')
+try {
+  git(['init', '-q', '-b', 'main'])
+  git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--allow-empty', '-qm', 'seed'])
+  const head = git(['rev-parse', 'HEAD'])
+  const initial = readInventory()
+  assert.equal(initial.status, 'unknown')
+  assert.equal(initial.localOnly, null)
+  assert.equal(initial.dirty, 0)
+  git(['update-ref', '--no-deref', 'HEAD', head])
+  assert.equal(readInventory().branch, '')
+  git(['update-ref', 'refs/remotes/origin/main', head])
+  assert.equal(readInventory().localOnly, 0)
 
-assert.equal(cleanSummary('"wip: Add retry to Stripe webhook"\nmore text', 'x'), 'Add retry to Stripe webhook')
-assert.equal(cleanSummary('   ', 'update 3 files'), 'update 3 files')
-assert.equal(cleanSummary(undefined, 'update 3 files'), 'update 3 files')
-assert.equal(cleanSummary('a'.repeat(100), 'x').length, 65)
-assert.equal(commitBody(1, []), 'Rescued by the worktrees mod before cleanup. 1 file.')
-assert.equal(
-  commitBody(3, [{ path: '.env', why: 'secret-like' }]),
-  'Rescued by the worktrees mod before cleanup. 3 files. Skipped: .env (secret-like).',
-)
-assert.match(removePrompt({ path: '/w/x', branch: 'b' }), /git worktree remove \/w\/x` \(no --force\).*git branch -d b/)
+  // Put unresolved entries after the mtime sample. Both AA and UU must count.
+  const blob = (str: string) => git(['hash-object', '-w', '--stdin'], str)
+  const [base, ours, theirs] = ['base', 'ours', 'theirs'].map(blob)
+  const entries = Array.from({ length: 205 }, (_, i) => `100644 ${ours} 0\tfile-${i}`)
+  entries.push(`100644 ${ours} 2\tz-aa`, `100644 ${theirs} 3\tz-aa`,
+    `100644 ${base} 1\tz-uu`, `100644 ${ours} 2\tz-uu`, `100644 ${theirs} 3\tz-uu`)
+  git(['update-index', '--index-info'], entries.join('\n') + '\n')
+  writeFileSync(join(root, 'untracked.txt'), 'local changes')
+  const index = join(root, '.git', 'index')
+  const before = readFileSync(index)
+  const status = git(['status', '--porcelain'])
+  const inventory = readInventory()
+  assert.equal(inventory.status, 'conflict')
+  assert.equal(inventory.unresolved, 2)
+  assert.equal(inventory.dirty, 208)
+  assert.deepEqual(readFileSync(index), before)
+  assert.equal(git(['status', '--porcelain']), status)
+  assert.equal(git(['rev-parse', 'HEAD']), head)
 
-console.log('check.ts: ok')
+  // A failed git status must never turn into a clean checkout.
+  writeFileSync(index, 'broken index')
+  assert.equal(readInventory().status, 'unknown')
+  assert.equal(readInventory().dirty, null)
+} finally {
+  rmSync(root, { recursive: true, force: true })
+}
+
+console.log('Worktree inventory checks passed')
